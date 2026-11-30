@@ -23,7 +23,7 @@ FTHG = number of goals scored by home team at full time,
 FTAG = number of goals scored by away team at full time, and 
 FTR = Full time result (H=Home won, A= Away won, D= tie )
 ```{r}
-df<-read.csv("~/Desktop/R/season-2526.csv")|>
+df<-read.csv("http://ariasmode6.github.io/final/season-2526.csv")|>
   select(Date,HomeTeam,AwayTeam,FTHG,FTAG,FTR)
 head(df)
 ```
