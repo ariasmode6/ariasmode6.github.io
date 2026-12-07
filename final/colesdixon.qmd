@@ -24,15 +24,13 @@ FTAG = number of goals scored by away team at full time, and
 FTR = Full time result (H=Home won, A= Away won, D= tie )
 ```{r}
 df<-read.csv("http://ariasmode6.github.io/final/season-2526.csv")|>
-  select(Date,HomeTeam,AwayTeam,FTHG,FTAG,FTR)
+  select(HomeTeam,AwayTeam,FTHG,FTAG,FTR)
 head(df)
 ```
 
 We can create a frequency plot of Home and Away goals
 to visualize our data.
 ```{r}
-library(tidyr)
-library(ggplot2)
 levels_goals <- 0:max(df$FTHG, df$FTAG)
 
 freq <- data.frame(
@@ -63,15 +61,14 @@ $$
 $$
 
 ```{r}
-dfnew<-df[1:370,]|>
+dfnew<-df[1:379,]|>
   select(HomeTeam,AwayTeam,FTHG,FTAG)
-attach(dfnew)
 poisdata<-rbind(data.frame(Home=1,Team = dfnew$HomeTeam,Opponent = dfnew$AwayTeam,Goals = dfnew$FTHG),data.frame(Home=0,Team= dfnew$AwayTeam,Opponent= dfnew$HomeTeam,Goals= dfnew$FTAG))
 
 pois.mod<-glm(Goals~Home+Team+Opponent,family = poisson(link=log),data=poisdata)
 ```
 
-In the code above, the last 10 matches were excluded from the data for testing predictions on them. From the Poisson Regression Model we can compute the expected goals for each team of a match. This can be done using the 'fitted()' function.
+In the code above, the last match was excluded from the data, so we can try to predict the match. From the Poisson Regression Model we can compute the expected goals for each team of a match. This can be done using the 'fitted()' function.
 ```{r}
 exp_goal<-fitted(pois.mod)
 exp_data<-cbind(poisdata,exp_goal)
@@ -140,7 +137,7 @@ gradRho<-function(rho){
 }
 ```
 
-We then use gradient ascent. We define rho and start at an initial value. We pick a step-size. Once our condition is met we then retrieve our Rho parameter. 
+We then use gradient ascent. We define rho and start at an initial value. We pick a step-size. Once our condition is met we then retrieve our $\rho$ parameter. 
 ```{r}
 rho <- 0.1      # starting value
 stepsize <- 0.001    # step size
@@ -153,47 +150,36 @@ RHO<-rho
 RHO
 ```
 
-Let's test the 10 matches we excluded. 
+Let's predict the last match. 
 ```{r}
-test<-df[371:380,2:3]
-testhome<-test$HomeTeam
-testaway<-test$AwayTeam
-lambda <- predict(pois.mod, data.frame(Home=1, Team=testhome, Opponent=testaway), type='response')
-mu <- predict(pois.mod,data.frame(Home=0,Team=testaway,Opponent=testhome),type='response')
-
+HT="Villarreal"
+AT="Ath Madrid"
+lambda <- predict(pois.mod, data.frame(Home=1, Team=HT, Opponent=AT), type='response')
+mu <- predict(pois.mod,data.frame(Home=0,Team=AT,Opponent=HT),type='response')
+print(lambda)
+print(mu)
 ```
 
-By summing up the diagonal entries of the Probability Matrix we can check the Probability of a draw. 
-To find the probability of the home team winning, sum up the lower triangle. For the away team, sum up the upper triangle. We will create a table and do this for each match. Where we will show the probability of the home team winning, away team winning, or a draw. 
+The probability matrix without the $\tau$ function. 
 ```{r}
 maxgoal <- 8
-resultsbasic<-data.frame(Home = testhome, Away = testaway,
-                      HomeWin = NA, Draw = NA, AwayWin = NA)
-resultsdc <- data.frame(Home = testhome, Away = testaway,
-                      HomeWin = NA, Draw = NA, AwayWin = NA)
+prob_mat1 <- dpois(0:maxgoal, lambda) %*% t(dpois(0:maxgoal, mu))
+print(round(prob_mat1,4)) # This is the unadjusted probability matrix
+```
 
-for (i in 1:10) {
-  pm <- dpois(0:maxgoal, lambda[i]) %*% t(dpois(0:maxgoal, mu[i]))
-  resultsbasic$HomeWin[i] <- sum(pm[lower.tri(pm)])
-  resultsbasic$Draw[i]    <- sum(diag(pm))
-  resultsbasic$AwayWin[i] <- sum(pm[upper.tri(pm)])
-}
+The probability matrix with the $\tau$ function. 
+```{r}
+scale_mat <- matrix(tau(c(0,1,0,1), c(0,0,1,1), lambda, mu, RHO), nrow=2)
+prob_mat2 <- prob_mat1 # Makes copy of raw probability matrix
+prob_mat2[1:2, 1:2] <- prob_mat1[1:2, 1:2] * scale_mat # Replaces original values
+print(round(prob_mat2,4)) # This is the adjusted probability matrix
+```
 
+By summing up the diagonal entries of the Probability Matrix we can check the Probability of a draw. To find the probability of the home team winning, sum up the lower triangle. For the away team, sum up the upper triangle. We will create a table and do this for each match. Where we will show the probability of the home team winning, away team winning, or a draw. 
 
-for (i in 1:10) {
-  pm <- dpois(0:maxgoal, lambda[i]) %*% t(dpois(0:maxgoal, mu[i]))
-  pm[1:2, 1:2] <- pm[1:2, 1:2] *
-    matrix(tau(c(0,1,0,1), c(0,0,1,1), lambda[i], mu[i], RHO), nrow = 2)
-  resultsdc$HomeWin[i] <- sum(pm[lower.tri(pm)])
-  resultsdc$Draw[i]    <- sum(diag(pm))
-  resultsdc$AwayWin[i] <- sum(pm[upper.tri(pm)])
-}
-resultsbasic
-resultsdc
-Winner<-df[371:380,6]
-cbind.data.frame(resultsbasic,Winner)
-cbind.data.frame(resultsdc,Winner)
-
-
+```{r}
+sum(prob_mat2[lower.tri(prob_mat2)]) #Probability of Villarreal winning
+sum(diag(prob_mat2)) #Probability of a draw
+sum(prob_mat2[upper.tri(prob_mat2)]) #Probability of Atletico Madrid winning
 ```
 
